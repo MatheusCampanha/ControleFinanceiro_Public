@@ -1,0 +1,35 @@
+﻿<input @ref="_input"
+       class="form-input"
+       type="text"
+       maxlength="10"
+       @bind="Value"
+       @oninput="OnInput"
+       placeholder="dd/MM/yyyy" />
+
+@code {
+    private ElementReference _input;
+
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    [Inject]
+    private IJSRuntime JS { get; set; } = default!;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JS.InvokeVoidAsync("maskDate.apply", _input);
+        }
+    }
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        var inputValue = e.Value?.ToString();
+        Value = inputValue;
+        await ValueChanged.InvokeAsync(Value);
+    }
+}

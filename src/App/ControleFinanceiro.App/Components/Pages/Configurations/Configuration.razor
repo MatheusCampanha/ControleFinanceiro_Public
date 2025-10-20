@@ -1,0 +1,126 @@
+﻿@page "/configurations"
+
+@using CommunityToolkit.Maui.Storage
+@using ControleFinanceiro.App.Models
+@using ControleFinanceiro.App.Services
+@using ControleFinanceiro.App.Services.Database
+@using System.Text.Json
+@using System.Text
+
+@inject IDatabaseService DatabaseService
+@inject JSService JSService
+
+@if (IsLoading)
+{
+	<div class="loading-overlay">
+		<span>Importando dados e sincronizando...</span>
+	</div>
+}
+
+<h3>Configurações Banco de Dados</h3>
+
+<div class="actions-bar">
+	<button class="button-primary" @onclick="Download">Download</button>
+	<button class="button-secondary" @onclick="Upload">Upload</button>
+</div>
+
+@code {
+	private bool IsLoading = false;
+
+	private async Task Download()
+	{
+		IsLoading = true;
+
+		try
+		{
+			var dataResult = await DatabaseService.ExportJson();
+			if (dataResult.Invalid)
+			{
+				var errors = string.Join(Environment.NewLine, dataResult.Notifications.Select(n => $"{n.Property}: {n.Message}"));
+				await JSService.ShowAlert("Erro!", errors, "error");
+			}
+			var data = dataResult.QueryResult.Itens.First();
+
+			var json = JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
+
+			using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
+			var result = await FileSaver.Default.SaveAsync("backup.json", stream, new CancellationToken());
+			if (result.IsSuccessful)
+				await JSService.ShowAlert("Sucesso", "Dados exportados com sucesso.", "success");
+			else
+				await JSService.ShowAlert("Erro!", "Erro ao realizar o download", "error");
+		}
+		catch (Exception ex)
+		{
+			await JSService.ShowAlert("Erro!", $"Erro: {ex.Message}", "error");
+		}
+		finally
+		{
+			IsLoading = false;
+		}
+	}
+
+	private async Task Upload()
+	{
+		IsLoading = true;
+
+		try
+		{
+			var fileResult = await FilePicker.Default.PickAsync(new PickOptions
+				{
+					PickerTitle = "Selecione o backup",
+					FileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
+					{
+						{ DevicePlatform.Android, new[] { "application/json" } },
+						{ DevicePlatform.iOS, new[] { "public.json" } },
+						{ DevicePlatform.WinUI, new[] { ".json" } }
+					})
+				});
+
+			if (fileResult is null)
+			{
+				await JSService.ShowAlert("Erro!", "Upload cancelado.", "error");
+				return;
+			}
+
+			using var stream = await fileResult.OpenReadAsync();
+			var json = await new StreamReader(stream).ReadToEndAsync();
+
+			var imported = JsonSerializer.Deserialize<BackupJsonDTO>(json);
+			if (imported is null)
+			{
+				await JSService.ShowAlert("Erro!", "Backup inválido", "error");
+				return;
+			}
+
+			var confirmado = await JSService.ShowAlertConfirm(
+				"Confirmação",
+				"Os dados locais serão substituídos pelo backup. Deseja prosseguir?",
+				"warning");
+
+			if (!confirmado)
+			{
+				await JSService.ShowAlert("Cancelado", "Operação cancelada pelo usuário.", "info");
+				return;
+			}
+
+			var replaceResult = await DatabaseService.MergeData(imported);
+			if (replaceResult.Invalid)
+			{
+				var errors = string.Join(Environment.NewLine, replaceResult.Notifications.Select(n => $"{n.Property}: {n.Message}"));
+				await JSService.ShowAlert("Erro!", errors, "error");
+				return;
+			}
+
+			await JSService.ShowAlert("Sucesso", "Upload realizado com sucesso.", "success");
+		}
+		catch (Exception ex)
+		{
+			await JSService.ShowAlert("Erro!", $"Erro: {ex.Message}", "error");
+		}
+		finally
+		{
+			IsLoading = false;
+		}
+	}
+}

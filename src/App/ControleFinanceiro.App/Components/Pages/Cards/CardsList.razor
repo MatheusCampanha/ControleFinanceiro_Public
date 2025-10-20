@@ -1,0 +1,143 @@
+﻿@page "/cards"
+
+@using ControleFinanceiro.App.Services
+@using ControleFinanceiro.Domain.Cards
+@using ControleFinanceiro.Domain.Cards.DTO
+@using ControleFinanceiro.Domain.Cards.Interface.Repositories
+@using ControleFinanceiro.Domain.Cards.Queries
+
+@inject JSService JSService
+@inject NavigationManager NavigationManager
+@inject ICardRepository CardRepository
+
+<h3>Listagem Cartões</h3>
+
+<div class="actions-bar">
+	<button class="button-primary" @onclick="New">Novo Cartão</button>
+
+	<div class="select-container">
+		<label for="PageSize">Registros por página:</label>
+		<select class="select-box" @bind="PageSize" disabled="@DisablePageSize">
+			<option value="10">10</option>
+			<option value="30">30</option>
+			<option value="50">50</option>
+		</select>
+	</div>
+</div>
+
+@if (IsLoading)
+{
+	<div class="loading-overlay">
+		<span>Carregando cartões...</span>
+	</div>
+}
+else if (Cards == null || !Cards.Any())
+{
+	<p class="error-message">Nenhum registro encontrado.</p>
+}
+else
+{
+	<div class="table-container" id="cardTable">
+		<table class="table">
+			<thead>
+				<tr>
+					<th hidden>Id</th>
+					<th>Nome</th>
+					<th>Dia Vencimento</th>
+					<th>Melhor Dia para Compra</th>
+					<th>Ativo</th>
+					<th>Ações</th>
+				</tr>
+			</thead>
+			<tbody>
+				@foreach (var card in CardsPaginated)
+				{
+					<tr>
+						<td hidden>@card.Id</td>
+						<td data-label="Nome">@card.Name</td>
+						<td data-label="Dia Vencimento">@card.DueDate</td>
+						<td data-label="Melhor Dia para Compra">@card.BestPurchaseDay</td>
+						<td data-label="Ativo">
+							<span class="status @(card.IsActive ? "ativo" : "inativo")">
+								@(card.IsActive ? "Sim" : "Não")
+							</span>
+						</td>
+						<td data-label="Ações">
+							<button class="button-edit" @onclick="() => Edit(card.Id)">Editar</button>
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+
+	<div class="pagination">
+		<button class="button-secondary" @onclick="PreviousPage" disabled="@FirstPage">Anterior</button>
+		<span class="page-info">Página @CurrentPage de @TotalPages</span>
+		<button class="button-secondary" @onclick="NextPage" disabled="@LastPage">Próxima</button>
+	</div>
+}
+
+@code {
+	private ICollection<CardDTO>? Cards;
+	private IEnumerable<CardDTO> CardsPaginated => Cards?
+		.Skip((CurrentPage - 1) * TotalPages)
+		.Take(PageSize) ?? Enumerable.Empty<CardDTO>();
+
+	private bool IsLoading = true;
+	private int CurrentPage = 1;
+	private int PageSize = 10;
+	private int TotalPages => (int)Math.Ceiling((double)Cards!.Count / PageSize);
+	private bool FirstPage => CurrentPage == 1;
+	private bool LastPage => CurrentPage == TotalPages;
+
+	private bool DisablePageSize => Cards == null || IsLoading;
+
+	protected override async Task OnInitializedAsync()
+	{
+		IsLoading = true;
+
+		try
+		{
+			var cardResult = await CardRepository.GetByQueryResult(new CardQuery());
+
+			if (cardResult.Valid)
+			{
+				Cards = cardResult.QueryResult.Itens; ;
+			}
+			else
+			{
+				var errors = string.Join(Environment.NewLine, cardResult.Notifications.Select(n => $"{n.Property}: {n.Message}"));
+				await JSService.ShowAlert("Erro!", errors, "error");
+			}
+		}
+		finally
+		{
+			IsLoading = false;
+		}
+	}
+
+	private void UpdatePage() => CurrentPage = 1;
+
+	private async Task PreviousPage()
+	{
+		if (!FirstPage) 
+		{
+			CurrentPage--;
+			await JSService.ScrollToTable("cardTable");
+		}
+	}
+
+	private async Task NextPage()
+	{
+		if (!LastPage)
+		{
+			CurrentPage++;
+			await JSService.ScrollToTable("cardTable");
+		}
+	}
+
+	private void New() => NavigationManager.NavigateTo("/card");
+
+	private void Edit(int cardId) => NavigationManager.NavigateTo($"/card/{cardId}");
+}

@@ -1,0 +1,67 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.12.35527.113
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "1 - App", "1 - App", "{C9A7304C-11DD-4D12-BAEA-3424E588C866}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "2 - Domain", "2 - Domain", "{E4E044EE-ADF7-4972-BBAD-4D7C018FEF03}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "3 - Infra", "3 - Infra", "{841D6BA0-A6BD-4E15-890E-697DA411A192}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "3.2 - CrossCutting", "3.2 - CrossCutting", "{0EBC357D-4D2E-4925-A53F-8AC477D4B84A}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "3.1 - Data", "3.1 - Data", "{77C772EA-1648-46C5-AD42-907CDF42C378}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ControleFinanceiro.App", "src\App\ControleFinanceiro.App\ControleFinanceiro.App.csproj", "{D6F1D1F8-88B7-4375-94EB-C92FD72CB56A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ControleFinanceiro.Domain.Core", "src\Components\ControleFinanceiro.Domain.Core\ControleFinanceiro.Domain.Core.csproj", "{B6B4F6E7-CF93-4C05-9E86-BE444A840FAF}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ControleFinanceiro.Domain", "src\Components\ControleFinanceiro.Domain\ControleFinanceiro.Domain.csproj", "{62A621FC-3B67-4B80-A399-34C7E0C23C21}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ControleFinanceiro.Infra.Data", "src\Components\ControleFinanceiro.Infra.Data\ControleFinanceiro.Infra.Data.csproj", "{56D99E12-2906-47B5-8275-4C3A29ECD67B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ControleFinanceiro.Infra.CrossCutting", "src\Components\ControleFinanceiro.Infra.CrossCutting\ControleFinanceiro.Infra.CrossCutting.csproj", "{279EDEA0-CA20-4A93-8C27-DC8A476D0A77}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{D6F1D1F8-88B7-4375-94EB-C92FD72CB56A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D6F1D1F8-88B7-4375-94EB-C92FD72CB56A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D6F1D1F8-88B7-4375-94EB-C92FD72CB56A}.Debug|Any CPU.Deploy.0 = Debug|Any CPU
+		{D6F1D1F8-88B7-4375-94EB-C92FD72CB56A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D6F1D1F8-88B7-4375-94EB-C92FD72CB56A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D6F1D1F8-88B7-4375-94EB-C92FD72CB56A}.Release|Any CPU.Deploy.0 = Release|Any CPU
+		{B6B4F6E7-CF93-4C05-9E86-BE444A840FAF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B6B4F6E7-CF93-4C05-9E86-BE444A840FAF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B6B4F6E7-CF93-4C05-9E86-BE444A840FAF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B6B4F6E7-CF93-4C05-9E86-BE444A840FAF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{62A621FC-3B67-4B80-A399-34C7E0C23C21}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{62A621FC-3B67-4B80-A399-34C7E0C23C21}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{62A621FC-3B67-4B80-A399-34C7E0C23C21}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{62A621FC-3B67-4B80-A399-34C7E0C23C21}.Release|Any CPU.Build.0 = Release|Any CPU
+		{56D99E12-2906-47B5-8275-4C3A29ECD67B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{56D99E12-2906-47B5-8275-4C3A29ECD67B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{56D99E12-2906-47B5-8275-4C3A29ECD67B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{56D99E12-2906-47B5-8275-4C3A29ECD67B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{279EDEA0-CA20-4A93-8C27-DC8A476D0A77}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{279EDEA0-CA20-4A93-8C27-DC8A476D0A77}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{279EDEA0-CA20-4A93-8C27-DC8A476D0A77}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{279EDEA0-CA20-4A93-8C27-DC8A476D0A77}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{0EBC357D-4D2E-4925-A53F-8AC477D4B84A} = {841D6BA0-A6BD-4E15-890E-697DA411A192}
+		{77C772EA-1648-46C5-AD42-907CDF42C378} = {841D6BA0-A6BD-4E15-890E-697DA411A192}
+		{D6F1D1F8-88B7-4375-94EB-C92FD72CB56A} = {C9A7304C-11DD-4D12-BAEA-3424E588C866}
+		{B6B4F6E7-CF93-4C05-9E86-BE444A840FAF} = {E4E044EE-ADF7-4972-BBAD-4D7C018FEF03}
+		{62A621FC-3B67-4B80-A399-34C7E0C23C21} = {E4E044EE-ADF7-4972-BBAD-4D7C018FEF03}
+		{56D99E12-2906-47B5-8275-4C3A29ECD67B} = {77C772EA-1648-46C5-AD42-907CDF42C378}
+		{279EDEA0-CA20-4A93-8C27-DC8A476D0A77} = {0EBC357D-4D2E-4925-A53F-8AC477D4B84A}
+	EndGlobalSection
+EndGlobal

@@ -1,0 +1,34 @@
+﻿<input @ref="_input" class="form-input"
+       type="text"
+       inputmode="numeric"
+       @bind="Value"
+       @oninput="OnInput"
+       maxlength="20"
+       placeholder="0,00" />
+
+@code {
+    private ElementReference _input;
+
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    [Inject]
+    private IJSRuntime JS { get; set; } = default!;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JS.InvokeVoidAsync("maskCurrency.apply", _input);
+        }
+    }
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        Value = e.Value?.ToString();
+        await ValueChanged.InvokeAsync(Value);
+    }
+}

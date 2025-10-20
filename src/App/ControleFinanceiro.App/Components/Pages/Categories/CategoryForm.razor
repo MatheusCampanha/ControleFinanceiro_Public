@@ -1,0 +1,132 @@
+﻿@page "/category"
+@page "/category/{categoryId:int}"
+
+@using ControleFinanceiro.App.Services
+@using ControleFinanceiro.Domain.Categories.Commands
+@using ControleFinanceiro.Domain.Categories.DTO
+@using ControleFinanceiro.Domain.Categories.Interfaces.Handlers
+@using ControleFinanceiro.Domain.Categories.Interfaces.Repositories
+
+@inject NavigationManager NavigationManager
+@inject JSService JSService
+@inject ICategoryHandler CategoryHandler
+@inject ICategoryRepository CategoryRepository
+
+<h3>Cadastro de Categoria</h3>
+
+@if (IsLoading)
+{
+	<div class="loading-overlay">
+		<span>Processando...</span>
+	</div>
+}
+
+<div class="form-container">
+	<div class="form-group">
+		<label class="form-label">Nome:</label>
+		<input class="form-input" type="text" @bind="Name" />
+	</div>
+	<div class="form-group" hidden="@(!CategoryId.HasValue)">
+		<label class="form-label">Ativo:</label>
+		<input type="checkbox" @bind="IsActive" />
+	</div>
+	<div class="form-actions">
+		<button class="cancel" @onclick="Cancel">Cancelar</button>
+		<button class="confirm" @onclick="Confirm">Confirmar</button>
+	</div>
+</div>
+
+@code {
+	[Parameter]
+	public int? CategoryId { get; set; }
+
+	public CategoryDTO Category { get; set; } = default!;
+
+	public string Name { get; set; } = default!;
+	public bool IsActive { get; set; }
+
+	private bool IsLoading { get; set; } = false;
+
+	protected async override Task OnInitializedAsync()
+	{
+		if (CategoryId.HasValue)
+		{
+			IsLoading = true;
+
+			try
+			{
+				var categoryResult = await CategoryRepository.GetByIdResult(CategoryId.Value);
+
+				if (categoryResult.Valid)
+				{
+					Category = categoryResult.QueryResult.Itens.First();
+					Name = Category!.Name;
+					IsActive = Category!.IsActive;
+				}
+				else
+				{
+					var errors = string.Join(Environment.NewLine, categoryResult.Notifications.Select(n => $"{n.Property}: {n.Message}"));
+					await JSService.ShowAlert("Erro!", errors, "error");
+				}
+			}
+			finally
+			{
+				IsLoading = false;
+			}
+		}
+	}
+
+	private void Cancel() => NavigationManager.NavigateTo("/categories");
+
+	private async Task Confirm()
+	{
+		IsLoading = true;
+
+		var errors = new List<string>();
+		string message = string.Empty;
+		bool valid = false;
+
+		try
+		{
+			if (!CategoryId.HasValue)
+				(valid, message) = await ExecuteCreateCommand(errors);
+			else
+				(valid, message) = await ExecuteUpdateCommand(errors);
+		}
+		finally
+		{
+			IsLoading = false;
+
+			if (valid)
+				await JSService.ShowAlertWithRedirect("Sucesso", message, "success", "/categories");
+			else
+				await JSService.ShowAlert("Erro", string.Join(Environment.NewLine, errors), "error");
+		}
+	}
+
+	private async Task<(bool valid, string mensagem)> ExecuteCreateCommand(List<string> errors)
+	{
+		var result = await CategoryHandler.Handle(Name);
+
+		if (!result.Valid)
+		{
+			errors.AddRange(result.Notifications.Select(error => $"{error.Property}: {error.Message}"));
+			return (false, "Falha ao cadastrar os dados.");
+		}
+
+		return (true, "Dados cadastrados com sucesso!");
+	}
+
+	private async Task<(bool valid, string mensagem)> ExecuteUpdateCommand(List<string> errors)
+	{
+		var result = await CategoryHandler.Handle(new UpdateCategoryCommand(CategoryId!.Value, Name, IsActive));
+
+		if (!result.Valid)
+		{
+			errors.AddRange(result.Notifications.Select(error => $"{error.Property}: {error.Message}"));
+			return (false, "Falha ao atualizar os dados.");
+		}
+
+		return (true, "Dados atualizados com sucesso!");
+	}
+}

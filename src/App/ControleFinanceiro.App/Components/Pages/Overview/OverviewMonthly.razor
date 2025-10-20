@@ -1,0 +1,262 @@
+﻿@page "/OverviewMonthly"
+
+@using System.Globalization
+@using ControleFinanceiro.App.Services
+@using ControleFinanceiro.Domain.Installments.Commands
+@using ControleFinanceiro.Domain.Installments.Interfaces.Handlers
+@using ControleFinanceiro.Domain.Overviews.DTO
+@using ControleFinanceiro.Domain.Overviews.Interfaces.Handlers
+
+@inject JSService JSService
+@inject NavigationManager NavigationManager
+@inject IOverviewHandler OverviewHandler
+@inject IInstallmentHandler InstallmentHandler
+
+<h3>Resumo Mensal</h3>
+
+<div class="actions-bar">
+	<div class="select-container">
+		<label for="FilterMonth">Mês:</label>
+		<select class="select-box" @bind="SelectedMonth">
+			@foreach (var month in Months)
+			{
+				<option value="@month.Value">@month.Name</option>
+			}
+		</select>
+	</div>
+
+	<div class="select-container">
+		<label for="FilterYear">Ano:</label>
+		<select class="select-box" @bind="SelectedYear">
+			@foreach (var year in Years)
+			{
+				<option value="@year">@year</option>
+			}
+		</select>
+	</div>
+
+	<button class="button-primary" @onclick="LoadOverview">Filtrar</button>
+
+	<div class="select-container">
+		<label for="PageSize">Registros por página:</label>
+		<select class="select-box" @bind="PageSize" disabled="@DisablePageSize">
+			<option value="10">10</option>
+			<option value="30">30</option>
+			<option value="50">50</option>
+		</select>
+	</div>
+</div>
+
+@if (IsLoading)
+{
+	<div class="loading-overlay">
+		<span>Carregando dados...</span>
+	</div>
+}
+else if (Overviews == null)
+{
+	<p class="error-message">Nenhum registro encontrado.</p>
+}
+else
+{
+	<div class="actions-bar totals-summary">
+		<div class="form-group">
+			<label class="form-label">Total Mês:</label>
+			<input class="form-input" type="text" value="@TotalMonth.ToString("C")" readonly />
+		</div>
+		<div class="form-group">
+			<label class="form-label">Total Pago:</label>
+			<input class="form-input" type="text" value="@TotalPaid.ToString("C")" readonly />
+		</div>
+		<div class="form-group">
+			<label class="form-label">Total em Aberto:</label>
+			<input class="form-input" type="text" value="@TotalUnpaid.ToString("C")" readonly />
+		</div>
+	</div>
+
+	<div class="table-container" id="overviewTable">
+		<table class="table">
+			<thead>
+				<tr>
+					<th hidden>Id</th>
+					<th>Descrição</th>
+					<th>Valor</th>
+					<th>Data Compra</th>
+					<th>Data Vencimento</th>
+					<th>Pago</th>
+					<th>Ações</th>
+				</tr>
+			</thead>
+			<tbody>
+				@foreach (var overview in OverviewsPaginated)
+				{
+					<tr>
+						<td hidden>@overview.Identifier</td>
+						<td data-label="Descrição">@overview.Description</td>
+						<td data-label="Valor">R$ @overview.Value.ToString("N2")</td>
+						<td data-label="Data">@overview.TargetMonthYear</td>
+						<td data-label="Data">@(overview.DueDate.HasValue? overview.DueDate.Value.ToString("dd/MM") : "-")</td>
+						<td data-label="Pago">
+							@if (overview.IsPaid)
+							{
+								<span class="status pago">✓</span>
+							}
+							else
+							{
+								<span class="status pendente">✗</span>
+							}
+						</td>
+						<td data-label="Ações">
+							<button class="btn @(overview.IsPaid ? "cancelar" : "")" @onclick="() => TogglePayment(overview)">@(overview.IsPaid ? "Cancelar Pagamento" : "Pagar")</button>
+							@if (!overview.IsCardRelated)
+							{
+								<button class="btn" @onclick="() => Edit(overview.Identifier)">Editar</button>
+							}
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+
+	<div class="pagination">
+		<button class="button-secondary" @onclick="PreviousPage" disabled="@FirstPage">Anterior</button>
+		<span class="page-info">Página @CurrentPage de @TotalPages</span>
+		<button class="button-secondary" @onclick="NextPage" disabled="@LastPage">Próxima</button>
+	</div>
+}
+
+@code {
+	private ICollection<OverviewMonthlyDTO>? Overviews;
+	private IEnumerable<OverviewMonthlyDTO> OverviewsPaginated => Overviews?
+		.Skip((CurrentPage - 1) * PageSize)
+		.Take(PageSize) ?? Enumerable.Empty<OverviewMonthlyDTO>();
+
+	public int SelectedMonth { get; set; } = DateTime.Today.Month;
+	public int SelectedYear { get; set; } = DateTime.Today.Year;
+
+	public List<(int Value, string Name)> Months { get; set; } =
+		Enumerable.Range(1, 12)
+			.Select(i =>
+			{
+				var pt = new CultureInfo("pt-BR");
+				var name = pt.DateTimeFormat.GetMonthName(i);
+				return (i, char.ToUpper(name[0]) + name.Substring(1));
+			})
+			.ToList();
+
+	public List<int> Years { get; set; } =
+		Enumerable.Range(DateTime.Now.Year - 2, 5).ToList();
+
+	private decimal TotalMonth => Overviews?.Sum(x => x.Value) ?? 0m;
+
+	private decimal TotalUnpaid => Overviews?.Where(x => !x.IsPaid).Sum(x => x.Value) ?? 0m;
+
+	private decimal TotalPaid => Overviews?.Where(x => x.IsPaid).Sum(x => x.Value) ?? 0m;
+
+	private bool IsLoading = true;
+	private bool IsFirstLoad = true;
+
+	private int CurrentPage = 1;
+	private int PageSize = 10;
+	private int TotalPages => (int)Math.Ceiling((double)Overviews!.Count / PageSize);
+	private bool FirstPage => CurrentPage == 1;
+	private bool LastPage => CurrentPage == TotalPages;
+
+	private bool DisablePageSize => Overviews == null || IsLoading;
+
+	private void UpdatePage() => CurrentPage = 1;
+
+	private async Task PreviousPage()
+	{
+		if (!FirstPage)
+		{
+			CurrentPage--;
+			await JSService.ScrollToTable("overviewTable");
+		}
+	}
+
+	private async Task NextPage()
+	{
+		if (!LastPage)
+		{
+			CurrentPage++;
+			await JSService.ScrollToTable("overviewTable");
+		}
+	}
+
+	protected override async Task OnInitializedAsync() => await LoadOverview();
+
+	private async Task LoadOverview()
+	{
+		IsLoading = true;
+		Overviews = null;
+
+		try
+		{
+			var overviewResult = await OverviewHandler.Handle($"{SelectedMonth:D2}/{SelectedYear}");
+			if (overviewResult.Invalid)
+			{
+				var errors = string.Join(Environment.NewLine, overviewResult.Notifications.Select(n => $"{n.Property}: {n.Message}"));
+				await JSService.ShowAlert("Erro!", errors, "error");
+			}
+			else
+			{
+				Overviews = overviewResult.QueryResult.Itens;
+
+				if (IsFirstLoad && Overviews.Any() && Overviews.All(x => x.IsPaid))
+				{
+					LoadNextMonth();
+					await LoadOverview();
+					return;
+				}
+			}
+		}
+		finally
+		{
+			IsLoading = false;
+			IsFirstLoad = false;
+		}
+	}
+
+	private async Task TogglePayment(OverviewMonthlyDTO item)
+	{
+		IsLoading = true;
+
+		try
+		{
+			var targetMonthYear = $"{SelectedMonth:D2}/{SelectedYear}";
+			var result = await InstallmentHandler.Handle(new TogglePaymentCommand(targetMonthYear, item.Identifier, item.IsCardRelated));
+			if (result.Invalid)
+			{
+				var errors = string.Join(Environment.NewLine, result.Notifications.Select(n => $"{n.Property}: {n.Message}"));
+				await JSService.ShowAlert("Erro!", errors, "error");
+			}
+			else
+			{
+				await JSService.ShowAlert("Sucesso", "", "success");
+			}
+
+			await LoadOverview();
+		}
+		finally
+		{
+			IsLoading = false;
+		}
+	}
+
+	private void Edit(int installmentId) => NavigationManager.NavigateTo($"/Installment/{installmentId}");
+
+	private void LoadNextMonth()
+	{
+		if (SelectedMonth == 12)
+		{
+			SelectedMonth = 1;
+			SelectedYear++;
+		}
+		else
+		{
+			SelectedMonth++;
+		}
+	}
+}

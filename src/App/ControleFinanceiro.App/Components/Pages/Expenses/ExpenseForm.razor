@@ -1,0 +1,336 @@
+﻿@page "/Expense"
+@page "/Expense/{expenseId:int}"
+
+@using ControleFinanceiro.App.Services
+@using ControleFinanceiro.Domain.Cards.DTO
+@using ControleFinanceiro.Domain.Cards.Interface.Repositories
+@using ControleFinanceiro.Domain.Cards.Queries
+@using ControleFinanceiro.Domain.Categories.DTO
+@using ControleFinanceiro.Domain.Categories.Interfaces.Repositories
+@using ControleFinanceiro.Domain.Categories.Queries
+@using ControleFinanceiro.Domain.Expenses.Commands
+@using ControleFinanceiro.Domain.Expenses.DTO
+@using ControleFinanceiro.Domain.Expenses.Interfaces.Handlers
+@using ControleFinanceiro.Domain.Expenses.Interfaces.Repositories
+@using System.Globalization
+
+@inject NavigationManager NavigationManager
+@inject JSService JSService
+@inject ICardRepository CardRepository
+@inject ICategoryRepository CategoryRepository
+@inject IExpenseRepository ExpenseRepository
+@inject IExpenseHandler ExpenseHandler
+
+<h3>Cadastro de Despesas</h3>
+
+@if (IsLoading)
+{
+	<div class="loading-overlay">
+		<span>Processando...</span>
+	</div>
+}
+
+<div class="form-container">
+	<div class="form-group">
+		<div class="form-group">
+			<label class="form-label">Descrição:</label>
+			<input class="form-input" type="text" @bind="Description" />
+		</div>
+		<div class="form-group">
+			<label class="form-label">Valor:</label>
+			<MaskedCurrencyInput @bind-Value="ValueStr" />
+		</div>
+		<div class="form-group">
+			<label class="form-label">Data da Compra:</label>
+			<MaskedDateInput @bind-Value="PurchaseDate" />
+		</div>
+		<div class="form-group">
+			<label class="form-label">Dia Vencimento:</label>
+			<input class="form-input" type="number" @bind="DueDate" readonly="@(CardId.HasValue)"/>
+		</div>
+		<div class="form-group">
+			<label class="form-label">Categoria:</label>
+			<select class="form-select" @bind="CategoryId">
+				<option value="">Selecione uma Categoria</option>
+				@foreach (var category in Categories ?? Enumerable.Empty<CategoryDTO>())
+				{
+					<option value="@category.Id">@category.Name</option>
+				}
+			</select>
+		</div>
+		<div class="form-group">
+			<label class="form-label">Cartão:</label>
+			<select class="form-select" id="card" @onchange="OnCardChanged">
+				<option value="">Selecione um Cartão</option>
+				@foreach (var card in Cards ?? Enumerable.Empty<CardDTO>())
+				{
+					<option value="@card.Id">@card.Name</option>
+				}
+			</select>
+		</div>
+		<div class="form-group">
+			<label class="form-label">Parcelado?</label>
+			<input type="checkbox" checked="@IsInstallment" @onchange="OnInstallmentChanged"/>
+		</div>
+		@if (IsInstallment)
+		{
+			<div class="form-group">
+				<label class="form-label">Número de Parcelas:</label>
+				<input class="form-input" type="number" @bind="InstallmentQty" />
+			</div>
+		}
+		<div class="form-group">
+			<label class="form-label">Compra Recorrente?</label>
+			<input type="checkbox" checked="@IsRecurring" @onchange="OnRecurringChanged"/>
+		</div>
+		@if (IsRecurring)
+		{
+			<div class="form-group">
+				<label class="form-label">Data Fim: (opcional)</label>
+				<MaskedDateInput @bind-Value="EndDate" />
+			</div>
+		}
+		<div class="form-group" hidden="@(!ExpenseId.HasValue)">
+			<label class="form-label">Ativo:</label>
+			<input type="checkbox" @bind="IsActive" />
+		</div>
+	</div>
+	<div class="form-actions">
+		<button class="cancel" @onclick="Cancel">Cancelar</button>
+		<button class="confirm" @onclick="Confirm">Confirmar</button>
+	</div>
+</div>
+
+@code {
+	[Parameter]
+	public int? ExpenseId { get; set; }
+
+	public ExpenseDTO Expense { get; set; } = default!;
+	public ICollection<CardDTO>? Cards { get; set; }
+	public ICollection<CategoryDTO>? Categories { get; set; }
+
+	public string Description { get; set; } = default!;
+	public string ValueStr { get; set; } = "0,00";
+	public decimal ValueDecimal =>
+		decimal.TryParse(ValueStr, NumberStyles.Any, new CultureInfo("pt-BR"), out var result) ? result : 0;
+	public string PurchaseDate { get; set; } = default!;
+	public int CategoryId { get; set; }
+	public int? CardId { get; set; }
+	public bool IsInstallment { get; set; } = false;
+	public int? InstallmentQty { get; set; }
+	public bool IsRecurring { get; set; } = false;
+	public string? EndDate { get; set; }
+	public string? DueDate { get; set; }
+	public bool IsActive { get; set; }
+
+	private bool IsLoading { get; set; } = false;
+
+	protected async override Task OnInitializedAsync()
+	{
+		IsLoading = true;
+
+		try
+		{
+			if (Cards == null || !Cards.Any())
+			{
+				var cardResult = await CardRepository.GetByQueryResult(new CardQuery { IsActive = true });
+				if (cardResult.Valid)
+				{
+					Cards = cardResult.QueryResult?.Itens;
+				}
+				else
+				{
+					var errors = string.Join(Environment.NewLine, cardResult.Notifications.Select(n => $"{n.Property}: {n.Message}"));
+					await JSService.ShowAlert("Erro!", errors, "error");
+				}
+			}
+
+			if (Categories == null || !Categories.Any())
+			{
+				var categoryResult = await CategoryRepository.GetByQueryResult(new CategoryQuery { IsActive = true });
+				if (categoryResult.Valid)
+				{
+					Categories = categoryResult.QueryResult?.Itens;
+				}
+				else
+				{
+					var errors = string.Join(Environment.NewLine, categoryResult.Notifications.Select(n => $"{n.Property}: {n.Message}"));
+					await JSService.ShowAlert("Erro!", errors, "error");
+				}
+			}
+
+			if (ExpenseId.HasValue)
+			{
+				var expenseResult = await ExpenseRepository.GetByIdResult(ExpenseId.Value);
+
+				if (expenseResult.Valid)
+				{
+					Expense = expenseResult.QueryResult.Itens.First();
+
+					Description = Expense!.Description;
+					ValueStr = Expense!.TotalAmount.ToString("N2", new CultureInfo("pt-BR"));
+					PurchaseDate = Expense!.PurchaseDate.ToString("dd/MM/yyyy");
+					CategoryId = Expense!.CategoryId;
+					CardId = Expense!.CardId;
+					IsInstallment = Expense!.InstallmentQty.HasValue && Expense.InstallmentQty > 1;
+					InstallmentQty = Expense!.InstallmentQty;
+					IsRecurring = Expense!.IsRecurring;
+					EndDate = Expense!.EndDate?.ToString("dd/MM/yyyy");
+					DueDate = Expense!.DueDate?.ToString();
+					IsActive = Expense!.IsActive;
+				}
+				else
+				{
+					var errors = string.Join(Environment.NewLine, expenseResult.Notifications.Select(n => $"{n.Property}: {n.Message}"));
+					await JSService.ShowAlert("Erro!", errors, "error");
+				}
+			}
+		}
+		finally
+		{
+			IsLoading = false;
+		}
+	}
+
+	private void OnInstallmentChanged(ChangeEventArgs e)
+	{
+		IsInstallment = (bool)e.Value!;
+		if (!IsInstallment)
+			InstallmentQty = null;
+	}
+
+	private void OnRecurringChanged(ChangeEventArgs e)
+	{
+		IsRecurring = (bool)e.Value!;
+		if (!IsRecurring)
+			EndDate = null;
+	}
+
+	private void OnCardChanged(ChangeEventArgs e)
+	{
+		if (int.TryParse(e.Value?.ToString(), out int cardId) && Cards != null)
+		{
+			var selectedCard = Cards.FirstOrDefault(c => c.Id == cardId);
+			if (selectedCard != null)
+			{
+				DueDate = selectedCard.DueDate.ToString();
+				CardId = selectedCard.Id;
+			}
+			else
+			{
+				DueDate = null;
+				CardId = null;
+			}
+		}
+		else
+		{
+			DueDate = null;
+			CardId = null;
+		}
+	}
+
+	private void Cancel() => NavigationManager.NavigateTo("/Expenses");
+
+	private async Task Confirm()
+	{
+		IsLoading = true;
+
+		var errors = new List<string>();
+		string message = string.Empty;
+		bool valid = false;
+
+		try
+		{
+			if (CategoryId <= 0)
+			{
+				await JSService.ShowAlert("Erro", "Selecione uma Categoria", "error");
+				return;
+			}
+
+			if (!ExpenseId.HasValue)
+				(valid, message) = await ExecuteCreateCommand(errors);
+			else
+				(valid, message) = await ExecuteUpdateCommand(errors);
+		}
+		finally
+		{
+			IsLoading = false;
+
+			if (valid)
+			{
+				if (ExpenseId.HasValue)
+					await JSService.ShowAlertWithRedirect("Sucesso", message, "success", "/Expenses");
+				else
+				{
+					await JSService.ShowAlert("Sucesso", message, "success");
+					ResetForm();
+				}
+			}
+			else
+				await JSService.ShowAlert("Erro", string.Join(Environment.NewLine, errors), "error");
+		}
+	}
+
+	private async Task<(bool valid, string mensagem)> ExecuteCreateCommand(List<string> errors)
+	{
+		var result = await ExpenseHandler.Handle(new CreateExpenseCommand(
+			Description,
+			DateTime.Parse(PurchaseDate),
+			!string.IsNullOrEmpty(EndDate) ? DateTime.Parse(EndDate) : null,
+			ValueDecimal,
+			InstallmentQty,
+			IsRecurring,
+			CategoryId,
+			CardId,
+			!string.IsNullOrEmpty(DueDate) ? int.Parse(DueDate) : null
+		));
+
+		if (!result.Valid)
+		{
+			errors.AddRange(result.Notifications.Select(error => $"{error.Property}: {error.Message}"));
+			return (false, "Falha ao cadastrar os dados.");
+		}
+
+		return (true, "Dados cadastrados com sucesso!");
+	}
+
+	private async Task<(bool valid, string mensagem)> ExecuteUpdateCommand(List<string> errors)
+	{
+		var result = await ExpenseHandler.Handle(new UpdateExpenseCommand(
+			ExpenseId!.Value,
+			Description,
+			DateTime.Parse(PurchaseDate),
+			!string.IsNullOrEmpty(EndDate) ? DateTime.Parse(EndDate) : null,
+			ValueDecimal,
+			InstallmentQty,
+			IsRecurring,
+			CategoryId,
+			CardId,
+			!string.IsNullOrEmpty(DueDate) ? int.Parse(DueDate) : null,
+			IsActive
+		));
+
+		if (!result.Valid)
+		{
+			errors.AddRange(result.Notifications.Select(error => $"{error.Property}: {error.Message}"));
+			return (false, "Falha ao atualizar os dados.");
+		}
+
+		return (true, "Dados atualizados com sucesso!");
+	}
+
+	private void ResetForm()
+	{
+		Description = string.Empty;
+		ValueStr = "0,00";
+		PurchaseDate = string.Empty;
+		CategoryId = 0;
+		CardId = null;
+		IsInstallment = false;
+		InstallmentQty = null;
+		IsRecurring = false;
+		EndDate = null;
+		IsActive = true;
+		DueDate = null;
+	}
+}

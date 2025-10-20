@@ -1,0 +1,375 @@
+﻿@page "/Installments"
+
+@using Microsoft.AspNetCore.Components.Routing
+@using ControleFinanceiro.App.Resources.Enums
+@using ControleFinanceiro.App.Services
+@using ControleFinanceiro.Domain.Cards.DTO
+@using ControleFinanceiro.Domain.Cards.Interface.Repositories
+@using ControleFinanceiro.Domain.Cards.Queries
+@using System.Globalization
+@using ControleFinanceiro.Domain.Installments.DTO
+@using ControleFinanceiro.Domain.Installments.Interfaces.Repositories
+@using ControleFinanceiro.Domain.Installments.Queries
+
+@inject JSService JSService
+@inject NavigationManager NavigationManager
+@inject ICardRepository CardRepository
+@inject IInstallmentRepository InstallmentRepository
+
+<h3>Listagem Faturas</h3>
+
+<!-- 🔹 Adicionado: bloqueio de navegação -->
+<NavigationLock OnBeforeInternalNavigation="ConfirmNavigation" ConfirmExternalNavigation="true" />
+
+<div class="actions-bar">
+	<div class="select-container">
+		<label for="FilterMonth">Mês:</label>
+		<select class="select-box" @bind="SelectedMonth">
+			@foreach (var month in Months)
+			{
+				<option value="@month.Value">@month.Name</option>
+			}
+		</select>
+	</div>
+
+	<div class="select-container">
+		<label for="FilterYear">Ano:</label>
+		<select class="select-box" @bind="SelectedYear">
+			@foreach (var year in Years)
+			{
+				<option value="@year">@year</option>
+			}
+		</select>
+	</div>
+
+	<div class="select-container">
+		<label for="FilterCard">Cartão:</label>
+		<select class="select-box" @bind="SelectedCard">
+			<option value="">Selecione...</option>
+			<option value="0">Nenhum</option>
+			@foreach (var card in Cards ?? Enumerable.Empty<CardDTO>())
+			{
+				<option value="@card.Id">@card.Name</option>
+			}
+		</select>
+	</div>
+
+	<button class="button-primary" @onclick="LoadData">Filtrar</button>
+
+	@if (CheckedInstallmentIds.Any())
+	{
+		<button class="button-success" @onclick="ConfirmChecked">Confirmar conferência (@CheckedInstallmentIds.Count)</button>
+	}
+</div>
+
+<div class="actions-bar">
+	<div class="select-container">
+		<label for="SortOption">Ordernar por:</label>
+		<select class="select-box" @bind="SelectedSortOption">
+			@foreach (var option in Enum.GetValues<SortOptions>())
+			{
+				<option value="@option">@GetSortOptionDisplayName(option)</option>
+			}
+		</select>
+	</div>
+
+	<div class="select-container">
+		<label for="PageSize">Registros por página:</label>
+		<select class="select-box" @bind="PageSize" disabled="@DisablePageSize">
+			<option value="10">10</option>
+			<option value="30">30</option>
+			<option value="50">50</option>
+		</select>
+	</div>
+</div>
+
+@if (IsLoading)
+{
+	<div class="loading-overlay">
+		<span>Carregando despesas...</span>
+	</div>
+}
+else if (Installments == null || !Installments.Any())
+{
+	<p class="error-message">Nenhum registro encontrado.</p>
+}
+else
+{
+	<div class="actions-bar">
+		<div class="form-group">
+			<label class="form-label">Total Mês:</label>
+			<input class="form-input" type="text" value="@TotalResult.ToString("C")" readonly />
+		</div>
+	</div>
+
+	<div class="table-container" id="installmentTable">
+		<table class="table">
+			<thead>
+				<tr>
+					<th></th>
+					<th hidden>Id</th>
+					<th>Descrição</th>
+					<th>Valor da Parcela</th>
+					<th>Parcela Atual</th>
+					<th>Valor da Compra</th>
+					<th>Data da Compra</th>
+					<th>Categoria</th>
+					<th>Cartão</th>
+					<th>Recorrente</th>
+					<th>Data Fim</th>
+					<th>Confirmado</th>
+					<th>Ações</th>
+				</tr>
+			</thead>
+			<tbody>
+				@foreach (var installment in InstallmentsPaginated)
+				{
+					<tr>
+						<td>
+							<input type="checkbox"
+								   checked="@(installment.IsChecked || CheckedInstallmentIds.Contains(installment.Id))"
+								   @onchange="(e) => ToggleChecked(installment, ((ChangeEventArgs)e).Value)" />
+						</td>
+						<td hidden>@installment.Id</td>
+						<td data-label="Descrição">@installment.Description</td>
+						<td data-label="Valor da Parcela">R$ @installment.InstallmentValue.ToString("N2")</td>
+						<td data-label="Parcela Atual">@(installment.InstallmentQty.HasValue ? $"{installment.InstallmentNumber} / {installment.InstallmentQty}" : "-")</td>
+						<td data-label="Valor da Compra">R$ @installment.TotalAmount.ToString("N2")</td>
+						<td data-label="Data da Compra">@installment.PurchaseDate.ToString("dd/MM/yyyy")</td>
+						<td data-label="Categoria">@installment.CategoryName</td>
+						<td data-label="Cartão">@installment.CardName</td>
+						<td data-label="Recorrente">@(installment.IsRecurring ? "Sim" : "Não")</td>
+						<td data-label="Data Fim">@(installment.EndDate.HasValue? installment.EndDate.Value.ToString("MM/yyyy") : "-")</td>
+						<td data-label="Recorrente">@(installment.IsChecked ? "Sim" : "Não")</td>
+						<td data-label="Ações">
+							<button class="button-edit" @onclick="() => Edit(installment.Id)">Editar</button>
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+
+	<div class="pagination">
+		<button class="button-secondary" @onclick="PreviousPage" disabled="@FirstPage">Anterior</button>
+		<span class="page-info">Página @CurrentPage de @TotalPages</span>
+		<button class="button-secondary" @onclick="NextPage" disabled="@LastPage">Próxima</button>
+	</div>
+}
+
+@code {
+	private ICollection<InstallmentListDTO>? Installments;
+	private IEnumerable<InstallmentListDTO> InstallmentsPaginated =>
+		ApplySorting(Installments ?? Enumerable.Empty<InstallmentListDTO>())
+			.Skip((CurrentPage - 1) * PageSize)
+			.Take(PageSize);
+
+	public ICollection<CardDTO>? Cards { get; set; }
+
+	private HashSet<int> CheckedInstallmentIds = new();
+
+	public int SelectedMonth { get; set; } = DateTime.Today.Month;
+	public int SelectedYear { get; set; } = DateTime.Today.Year;
+	public int? SelectedCard { get; set; }
+
+	public List<(int Value, string Name)> Months { get; set; } =
+		Enumerable.Range(1, 12)
+			.Select(i =>
+			{
+				var pt = new CultureInfo("pt-BR");
+				var name = pt.DateTimeFormat.GetMonthName(i);
+				return (i, char.ToUpper(name[0]) + name.Substring(1));
+			})
+			.ToList();
+
+	public List<int> Years { get; set; } =
+		Enumerable.Range(DateTime.Now.Year - 2, 5).ToList();
+
+	private SortOptions SelectedSortOption { get; set; } = SortOptions.DescricaoAsc;
+
+	private bool IsLoading = true;
+	private bool IsFirstLoad = true;
+
+	private int CurrentPage = 1;
+	private int PageSize = 10;
+	private int TotalPages => Installments == null || !Installments.Any() ? 1 : (int)Math.Ceiling((double)Installments.Count / PageSize);
+	private bool FirstPage => CurrentPage == 1;
+	private bool LastPage => CurrentPage == TotalPages;
+
+	private bool DisablePageSize => Installments == null || IsLoading;
+
+	private decimal TotalResult => Installments?.Sum(x => x.InstallmentValue) ?? 0m;
+
+	private void UpdatePage() => CurrentPage = 1;
+
+	private async Task PreviousPage()
+	{
+		if (!FirstPage)
+		{
+			CurrentPage--;
+			await JSService.ScrollToTable("installmentTable");
+		}
+	}
+
+	private async Task NextPage()
+	{
+		if (!LastPage)
+		{
+			CurrentPage++;
+			await JSService.ScrollToTable("installmentTable");
+		}
+	}
+
+	private void Edit(int installmentId) => NavigationManager.NavigateTo($"/Installment/{installmentId}");
+
+	private void ToggleChecked(InstallmentListDTO installment, object? value)
+	{
+		bool isChecked = value is bool b && b;
+
+		var updated = installment with { IsChecked = isChecked };
+
+		var list = Installments?.ToList();
+		if (list != null)
+		{
+			var index = list.FindIndex(x => x.Id == installment.Id);
+			if (index >= 0)
+				list[index] = updated;
+
+			Installments = list;
+		}
+
+		if (isChecked)
+			CheckedInstallmentIds.Add(updated.Id);
+		else
+			CheckedInstallmentIds.Remove(updated.Id);
+	}
+
+
+	private async Task ConfirmChecked()
+	{
+		if (CheckedInstallmentIds.Count == 0)
+			return;
+
+		var result = await InstallmentRepository.CheckInstallments(CheckedInstallmentIds.ToList());
+		if (result.Invalid)
+		{
+			var errors = string.Join(Environment.NewLine, result.Notifications.Select(n => $"{n.Property}: {n.Message}"));
+			await JSService.ShowAlert("Atenção!", errors, "warning");
+			return;
+		}
+
+		await JSService.ShowAlert("Sucesso!", "Conferências confirmadas com sucesso!", "success");
+		CheckedInstallmentIds.Clear();
+		await LoadData();
+	}
+
+	private async Task ConfirmNavigation(LocationChangingContext context)
+	{
+		if (CheckedInstallmentIds.Count > 0)
+		{
+			bool confirm = await JSService.ShowAlertConfirm("Atenção", "Existem conferências não confirmadas. Deseja sair sem salvar?", "alert");
+			if (!confirm)
+				context.PreventNavigation();
+		}
+	}
+
+	protected override async Task OnInitializedAsync() => await LoadData();
+
+	private async Task LoadData()
+	{
+		IsLoading = true;
+		Installments = null;
+
+		try
+		{
+			if (Cards == null || !Cards.Any())
+			{
+				var cardResult = await CardRepository.GetByQueryResult(new CardQuery { IsActive = true });
+				if (cardResult.Valid)
+				{
+					Cards = cardResult.QueryResult?.Itens;
+				}
+				else
+				{
+					var errors = string.Join(Environment.NewLine, cardResult.Notifications.Select(n => $"{n.Property}: {n.Message}"));
+					await JSService.ShowAlert("Erro!", errors, "error");
+				}
+			}
+
+			var installmentResult = await InstallmentRepository.GetForListResult(new GetInstallmentListQuery
+			{
+				TargetMonthYear = $"{SelectedMonth:D2}/{SelectedYear}",
+				CardId = SelectedCard
+			});
+
+			if (installmentResult.Invalid)
+			{
+				var errors = string.Join(Environment.NewLine, installmentResult.Notifications.Select(n => $"{n.Property}: {n.Message}"));
+				await JSService.ShowAlert("Erro!", errors, "error");
+			}
+			else
+			{
+				Installments = installmentResult.QueryResult.Itens;
+
+				if (IsFirstLoad && Installments.Any() && Installments.All(x => x.IsPaid))
+				{
+					LoadNextMonth();
+					await LoadData();
+					return;
+				}
+
+				IsFirstLoad = false;
+			}
+		}
+		finally
+		{
+			IsLoading = false;
+			IsFirstLoad = false;
+		}
+	}
+
+	private void LoadNextMonth()
+	{
+		if (SelectedMonth == 12)
+		{
+			SelectedMonth = 1;
+			SelectedYear++;
+		}
+		else
+		{
+			SelectedMonth++;
+		}
+	}
+
+	private static string GetSortOptionDisplayName(SortOptions option)
+	{
+		return option switch
+		{
+			SortOptions.ValorAsc => "Valor (Menor -> Maior)",
+			SortOptions.ValorDesc => "Valor (Maior -> Menor)",
+			SortOptions.DataCompraAsc => "Data da Compra (Mais antiga -> Recente)",
+			SortOptions.DataCompraDesc => "Data da Compra (Mais recente -> Antiga)",
+			SortOptions.DescricaoAsc => "Descrição (A -> Z)",
+			SortOptions.DescricaoDesc => "Descrição (Z -> A)",
+			SortOptions.CategoriaAsc => "Categoria (A -> Z)",
+			SortOptions.CategoriaDesc => "Categoria (Z -> A)",
+			_ => option.ToString()
+		};
+	}
+
+	private IEnumerable<InstallmentListDTO> ApplySorting(IEnumerable<InstallmentListDTO> source)
+	{
+		return SelectedSortOption switch
+		{
+			SortOptions.ValorAsc => source.OrderBy(x => x.InstallmentValue),
+			SortOptions.ValorDesc => source.OrderByDescending(x => x.InstallmentValue),
+			SortOptions.DataCompraAsc => source.OrderBy(x => x.PurchaseDate),
+			SortOptions.DataCompraDesc => source.OrderByDescending(x => x.PurchaseDate),
+			SortOptions.DescricaoAsc => source.OrderBy(x => x.Description),
+			SortOptions.DescricaoDesc => source.OrderByDescending(x => x.Description),
+			SortOptions.CategoriaAsc => source.OrderBy(x => x.CategoryName),
+			SortOptions.CategoriaDesc => source.OrderByDescending(x => x.CategoryName),
+			_ => source
+		};
+	}
+}

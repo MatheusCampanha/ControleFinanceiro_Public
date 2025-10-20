@@ -1,0 +1,140 @@
+﻿@page "/categories"
+
+@using ControleFinanceiro.App.Services
+@using ControleFinanceiro.Domain.Categories
+@using ControleFinanceiro.Domain.Categories.DTO
+@using ControleFinanceiro.Domain.Categories.Interfaces.Repositories
+@using ControleFinanceiro.Domain.Categories.Queries
+
+@inject JSService JSService
+@inject NavigationManager NavigationManager
+@inject ICategoryRepository CategoryRepository
+
+<h3>Listagem Categorias</h3>
+
+<div class="actions-bar">
+	<button class="button-primary" @onclick="New">Nova Categoria</button>
+
+	<div class="select-container">
+		<label for="PageSize">Registros por página:</label>
+		<select class="select-box" @bind="PageSize" disabled="@DisablePageSize">
+			<option value="10">10</option>
+			<option value="30">30</option>
+			<option value="50">50</option>
+		</select>
+	</div>
+</div>
+
+@if (IsLoading)
+{
+	<div class="loading-overlay">
+		<span>Carregando categorias...</span>
+	</div>
+}
+else if (Categories == null || !Categories.Any())
+{
+	<p class="error-message">Nenhum registro encontrado.</p>
+}
+else
+{
+	<div class="table-container" id="categoryTable">
+		<table class="table">
+			<thead>
+				<tr>
+					<th hidden>Id</th>
+					<th>Nome</th>
+					<th>Ativo</th>
+					<th>Ações</th>
+				</tr>
+			</thead>
+			<tbody>
+				@foreach (var category in CategoriesPaginated)
+				{
+					<tr>
+						<td hidden>@category.Id</td>
+						<td data-label="Nome">@category.Name</td>
+						<td data-label="Ativo">
+							<span class="status @(category.IsActive ? "ativo" : "inativo")">
+								@(category.IsActive ? "Sim" : "Não")
+							</span>
+						</td>
+						<td data-label="Ações">
+							<button class="button-edit" @onclick="() => Edit(category.Id)">Editar</button>
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+
+	<div class="pagination">
+		<button class="button-secondary" @onclick="PreviousPage" disabled="@FirstPage">Anterior</button>
+		<span class="page-info">Página @CurrentPage de @TotalPages</span>
+		<button class="button-secondary" @onclick="NextPage" disabled="@LastPage">Próxima</button>
+	</div>
+}
+
+@code {
+	private ICollection<CategoryDTO>? Categories;
+	private IEnumerable<CategoryDTO> CategoriesPaginated => Categories?
+		.Skip((CurrentPage - 1) * PageSize)
+		.Take(PageSize) ?? Enumerable.Empty<CategoryDTO>();
+
+	private bool IsLoading = true;
+
+	private int CurrentPage = 1;
+	private int PageSize = 10;
+	private int TotalPages => (int)Math.Ceiling((double)Categories!.Count / PageSize);
+	private bool FirstPage => CurrentPage == 1;
+	private bool LastPage => CurrentPage == TotalPages;
+
+	private bool DisablePageSize => Categories == null || IsLoading;
+
+	protected override async Task OnInitializedAsync()
+	{
+		IsLoading = true;
+
+		try
+		{
+			var categoryResult = await CategoryRepository.GetByQueryResult(new CategoryQuery());
+
+			if (categoryResult.Valid)
+			{
+				Categories = categoryResult.QueryResult.Itens;
+			}
+			else
+			{
+				var errors = string.Join(Environment.NewLine, categoryResult.Notifications.Select(n => $"{n.Property}: {n.Message}"));
+				await JSService.ShowAlert("Erro!", errors, "error");
+			}
+		}
+		finally
+		{
+			IsLoading = false;
+		}
+	}
+
+	private void UpdatePage() => CurrentPage = 1;
+
+	private async Task PreviousPage()
+	{
+		if (!FirstPage)
+		{
+			CurrentPage--;
+			await JSService.ScrollToTable("categoryTable");
+		}
+	}
+
+	private async Task NextPage()
+	{
+		if (!LastPage)
+		{
+			CurrentPage++;
+			await JSService.ScrollToTable("categoryTable");
+		}
+	}
+
+	private void New() => NavigationManager.NavigateTo("/category");
+
+	private void Edit(int categoryId) => NavigationManager.NavigateTo($"/category/{categoryId}");
+}

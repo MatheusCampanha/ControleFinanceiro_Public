@@ -1,0 +1,103 @@
+﻿@if (isMobile)
+{
+    <div class="mobile-bar">
+        <button class="menu-toggle" @onclick="ToggleMenu">
+            <i class="bi bi-list"></i>
+        </button>
+    </div>
+}
+
+@if (isMobile && isMenuOpen)
+{
+    <div class="menu-overlay" @onclick="CloseMenu"></div>
+}
+
+<div class="sidebar @(isMobile ? (isMenuOpen ? "active" : "collapsed") : "")" @onclick:stopPropagation>
+    <nav class="menu">
+        <div class="menu-top">
+            <div class="menu-item">
+                <a class="menu-link" @onclick="ToggleResumoSubmenu">
+                    <i class="bi bi-bar-chart-fill me-2"></i> Resumo
+                    <i class="bi @(showResumoSubmenu ? "bi-chevron-up" : "bi-chevron-down") float-end"></i>
+                </a>
+                @if (showResumoSubmenu)
+                {
+                    <div class="submenu">
+                        <NavLink class="submenu-link" href="OverviewMonthly" Match="NavLinkMatch.All">
+                            <i class="bi bi-calendar-event me-1"></i> Mensal
+                        </NavLink>
+                        <NavLink class="submenu-link" href="/" Match="NavLinkMatch.All">
+                            <i class="bi bi-pie-chart-fill me-1"></i> Categoria
+                        </NavLink>
+                    </div>
+                }
+            </div>
+            <div class="menu-item">
+                <a class="menu-link" @onclick="ToggleDespesaSubmenu">
+                    <i class="bi bi-wallet-fill me-2"></i> Despesas
+                    <i class="bi @(showDespesaSubmenu ? "bi-chevron-up" : "bi-chevron-down") float-end"></i>
+                </a>
+                @if (showDespesaSubmenu)
+                {
+                    <div class="submenu">
+                        <NavLink class="submenu-link" href="Expense" Match="NavLinkMatch.All">
+                            <i class="bi bi-plus-circle me-1"></i> Cadastrar
+                        </NavLink>
+                        <NavLink class="submenu-link" href="Expenses" Match="NavLinkMatch.All">
+                            <i class="bi bi-arrow-repeat me-1"></i> Recorrentes
+                        </NavLink>
+                        <NavLink class="submenu-link" href="Installments" Match="NavLinkMatch.All">
+                            <i class="bi bi-credit-card-2-front-fill me-1"></i> Faturas
+                        </NavLink>
+                    </div>
+                }
+            </div>
+
+            <hr />
+
+            <NavLink class="menu-link" href="cards" Match="NavLinkMatch.All">
+                <i class="bi bi-credit-card-fill me-2"></i> Cartões
+            </NavLink>
+
+            <NavLink class="menu-link" href="categories" Match="NavLinkMatch.All">
+                <i class="bi bi-tags-fill me-2"></i> Categorias
+            </NavLink>
+        </div>
+
+        <div class="menu-bottom">
+            <NavLink class="menu-link" href="configurations" Match="NavLinkMatch.All">
+                <i class="bi bi-tags-fill me-2"></i> Configurações
+            </NavLink>
+        </div>
+    </nav>
+</div>
+
+@code {
+    private bool isMenuOpen = false;
+    private bool showResumoSubmenu = false;
+    private bool showDespesaSubmenu = false;
+
+    private void ToggleMenu() => isMenuOpen = !isMenuOpen;
+    private void CloseMenu() => isMenuOpen = false;
+
+    private void ToggleResumoSubmenu()
+    {
+        showResumoSubmenu = !showResumoSubmenu;
+
+        if (showResumoSubmenu)
+            showDespesaSubmenu = false;
+    }
+
+    private void ToggleDespesaSubmenu()
+    {
+        showDespesaSubmenu = !showDespesaSubmenu;
+
+        if (showDespesaSubmenu)
+            showResumoSubmenu = false;
+    }
+
+    private bool isMobile =>
+        DeviceInfo.Platform == DevicePlatform.Android ||
+        DeviceInfo.Platform == DevicePlatform.iOS;
+
+}
